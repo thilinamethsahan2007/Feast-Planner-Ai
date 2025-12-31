@@ -159,6 +159,10 @@ export const generateFeastPlan = async (
     // De-duplicate sources
     plan.sources = Array.from(new Set(sources));
 
+    // Add user inputs to plan
+    plan.guestCount = guestCount;
+    plan.occasion = title;
+
     return plan;
   } catch (error) {
     console.error("Error generating feast plan:", error);

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { AppState, FeastPlan, Recipe } from './types';
+import { getSavedRecipes, SavedRecipe, saveDraft, getDraft, clearDraft, archiveFeast, getArchivedFeasts, DraftState } from './services/storageService';
+import { AppState, FeastPlan, Recipe, SavedFeastPlan } from './types';
 import { generateFeastPlan, suggestMenu } from './services/geminiService';
-import { getSavedRecipes, SavedRecipe } from './services/storageService';
 import RecipeCard from './components/RecipeCard';
 import ShoppingList from './components/ShoppingList';
 import Timeline from './components/Timeline';
@@ -44,21 +44,76 @@ function App() {
   // View State for Dashboard
   const [activeTab, setActiveTab] = useState<'overview' | 'recipes' | 'shopping' | 'timeline'>('overview');
 
-  // Saved Recipes State
+  // Saved Recipes & Feasts State
   const [savedRecipes, setSavedRecipes] = useState<SavedRecipe[]>([]);
+  const [savedFeasts, setSavedFeasts] = useState<SavedFeastPlan[]>([]);
   const [showSavedRecipes, setShowSavedRecipes] = useState(false);
   const [viewingSavedRecipe, setViewingSavedRecipe] = useState<SavedRecipe | null>(null);
 
-  // Load saved recipes on mount
+  // Load saved recipes and draft on mount
   useEffect(() => {
     setSavedRecipes(getSavedRecipes());
+    setSavedFeasts(getArchivedFeasts());
+
+    // Load Draft
+    const draft = getDraft();
+    if (draft) {
+      setAppState(draft.appState);
+      setFeastName(draft.feastName);
+      setGuestCount(draft.guestCount);
+      setMenuItems(draft.menuItems);
+      setPlan(draft.plan);
+    }
   }, []);
 
   const refreshSavedRecipes = () => {
     setSavedRecipes(getSavedRecipes());
+    setSavedFeasts(getArchivedFeasts());
   };
 
+  // Auto-Save Draft
+  useEffect(() => {
+    const state: DraftState = {
+      appState,
+      feastName,
+      guestCount,
+      menuItems,
+      plan
+    };
+    saveDraft(state);
+  }, [appState, feastName, guestCount, menuItems, plan]);
+
   // --- Handlers ---
+
+  const handleLoadFeast = (feast: SavedFeastPlan) => {
+    if (plan && !confirm("Loading a saved feast will replace your current work. Continue?")) {
+      return;
+    }
+
+    setAppState(AppState.VIEWING_PLAN);
+    setFeastName(feast.occasion || feast.themeTitle);
+    setGuestCount(feast.guestCount || 4);
+    setMenuItems(feast.recipes.map(r => r.name));
+    setPlan(feast);
+    setShowSavedRecipes(false);
+  };
+
+  const handleArchiveFeast = () => {
+    if (plan) {
+      archiveFeast(plan);
+      // Optional: Show a success toast or alert?
+      // For now, we just clear the draft and reset
+      clearDraft();
+      resetApp(true); // true to skip clearing draft inside resetApp if we want separate logic, but here we just want a full reset relative to the UI
+    }
+  };
+
+  const handleDiscardFeast = () => {
+    if (confirm("Are you sure you want to discard this feast plan? This cannot be undone.")) {
+      clearDraft();
+      resetApp();
+    }
+  };
 
   const handleAddItem = (e: React.FormEvent) => {
     e.preventDefault();
@@ -102,9 +157,16 @@ function App() {
     }
   };
 
-  const resetApp = () => {
+  const resetApp = (skipClearDraft = false) => {
+    if (!skipClearDraft) {
+      clearDraft(); // Ensure draft is gone on manual reset (if not coming from archive)
+    }
     setAppState(AppState.BUILDING_MENU);
     setPlan(null);
+    setFeastName('My Special Feast');
+    setGuestCount(4);
+    setMenuItems([]);
+    setNewItemInput('');
   };
 
   // --- Render Helpers ---
@@ -138,22 +200,23 @@ function App() {
           <p className="text-lg text-stone-500 font-light">
             Design a menu, and we’ll handle the recipes, shopping lists, and timing.
           </p>
-          {savedRecipes.length > 0 && (
-            <button
-              onClick={() => setShowSavedRecipes(!showSavedRecipes)}
-              className={`mt-6 inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-medium transition-all ${showSavedRecipes
-                ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-600/30'
-                : 'bg-white text-emerald-700 border border-emerald-200 hover:border-emerald-400 shadow-sm'
-                }`}
-            >
-              <BookmarkCheck className="w-4 h-4" />
-              My Cookbook
+
+          <button
+            onClick={() => setShowSavedRecipes(!showSavedRecipes)}
+            className={`mt-6 inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-medium transition-all ${showSavedRecipes
+              ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-600/30'
+              : 'bg-white text-emerald-700 border border-emerald-200 hover:border-emerald-400 shadow-sm'
+              }`}
+          >
+            <BookmarkCheck className="w-4 h-4" />
+            My Cookbook
+            {(savedRecipes.length > 0 || savedFeasts.length > 0) && (
               <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${showSavedRecipes ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-700'
                 }`}>
-                {savedRecipes.length}
+                {savedRecipes.length + savedFeasts.length}
               </span>
-            </button>
-          )}
+            )}
+          </button>
         </div>
       </div>
 
@@ -312,7 +375,9 @@ function App() {
           ) : (
             <SavedRecipes
               recipes={savedRecipes}
+              feasts={savedFeasts}
               onViewRecipe={(recipe) => setViewingSavedRecipe(recipe)}
+              onLoadFeast={handleLoadFeast}
               onDelete={refreshSavedRecipes}
             />
           )}
@@ -343,6 +408,26 @@ function App() {
                     {guestCount} Guests
                   </div>
                 </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={handleArchiveFeast}
+                  className="flex items-center gap-2 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-medium transition-colors"
+                  title="Save for future"
+                >
+                  <BookmarkCheck className="w-4 h-4" />
+                  <span className="hidden sm:inline">Save Feast</span>
+                </button>
+                <button
+                  onClick={handleDiscardFeast}
+                  className="flex items-center gap-2 px-3 py-1.5 bg-white border border-stone-200 text-stone-600 hover:bg-red-50 hover:text-red-600 hover:border-red-200 rounded-lg text-sm font-medium transition-colors"
+                  title="Discard and start over"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  <span className="hidden sm:inline">Discard</span>
+                </button>
               </div>
 
               <div className="flex items-center gap-2 mt-4 md:mt-0 overflow-x-auto pb-2 md:pb-0 hide-scrollbar">

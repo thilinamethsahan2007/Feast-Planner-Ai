@@ -45,10 +45,17 @@ export interface TimelineEvent {
 
 export interface FeastPlan {
   themeTitle: string;
+  occasion: string; // Original user input
+  guestCount: number;
   recipes: Recipe[];
   timeline: TimelineEvent[];
   totalEstimatedCost: number;
   sources?: string[]; // URLs found during search
+}
+
+export interface SavedFeastPlan extends FeastPlan {
+  id: string;
+  savedAt: string; // ISO date
 }
 
 export enum AppState {
