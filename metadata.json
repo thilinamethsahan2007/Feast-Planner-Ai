@@ -1,0 +1,5 @@
+{
+  "name": "FeastPlanner AI",
+  "description": "An intelligent culinary companion that plans your perfect feast. Generate menus, detailed recipes with cost estimates, interactive shopping checklists, and preparation timelines powered by Gemini.",
+  "requestFramePermissions": []
+}
