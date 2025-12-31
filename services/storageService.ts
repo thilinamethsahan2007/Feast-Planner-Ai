@@ -70,6 +70,7 @@ export interface DraftState {
   guestCount: number;
   menuItems: string[];
   plan: FeastPlan | null;
+  checkedItems: string[];
 }
 
 export const saveDraft = (state: DraftState): void => {

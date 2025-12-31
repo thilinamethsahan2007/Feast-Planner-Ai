@@ -50,7 +50,12 @@ function App() {
   const [showSavedRecipes, setShowSavedRecipes] = useState(false);
   const [viewingSavedRecipe, setViewingSavedRecipe] = useState<SavedRecipe | null>(null);
 
+  // Shopping List State
+  const [savedCheckedItems, setSavedCheckedItems] = useState<Set<string>>(new Set());
+
   // Load saved recipes and draft on mount
+  const [isLoaded, setIsLoaded] = useState(false);
+
   useEffect(() => {
     setSavedRecipes(getSavedRecipes());
     setSavedFeasts(getArchivedFeasts());
@@ -63,7 +68,11 @@ function App() {
       setGuestCount(draft.guestCount);
       setMenuItems(draft.menuItems);
       setPlan(draft.plan);
+      if (draft.checkedItems) {
+        setSavedCheckedItems(new Set(draft.checkedItems));
+      }
     }
+    setIsLoaded(true);
   }, []);
 
   const refreshSavedRecipes = () => {
@@ -73,15 +82,18 @@ function App() {
 
   // Auto-Save Draft
   useEffect(() => {
+    if (!isLoaded) return;
+
     const state: DraftState = {
       appState,
       feastName,
       guestCount,
       menuItems,
-      plan
+      plan,
+      checkedItems: Array.from(savedCheckedItems)
     };
     saveDraft(state);
-  }, [appState, feastName, guestCount, menuItems, plan]);
+  }, [appState, feastName, guestCount, menuItems, plan, savedCheckedItems, isLoaded]);
 
   // --- Handlers ---
 
@@ -167,6 +179,7 @@ function App() {
     setGuestCount(4);
     setMenuItems([]);
     setNewItemInput('');
+    setSavedCheckedItems(new Set());
   };
 
   // --- Render Helpers ---
@@ -528,7 +541,20 @@ function App() {
 
           {activeTab === 'shopping' && (
             <div className="animate-slide-up">
-              <ShoppingList ingredients={allIngredients} sources={plan.sources} />
+              <ShoppingList
+                ingredients={allIngredients}
+                sources={plan.sources}
+                checkedItems={savedCheckedItems}
+                onToggleItem={(id) => {
+                  const newChecked = new Set(savedCheckedItems);
+                  if (newChecked.has(id)) {
+                    newChecked.delete(id);
+                  } else {
+                    newChecked.add(id);
+                  }
+                  setSavedCheckedItems(newChecked);
+                }}
+              />
             </div>
           )}
 
